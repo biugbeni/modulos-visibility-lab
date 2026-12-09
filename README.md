@@ -15,22 +15,22 @@ The Vercel endpoint returns immediately after n8n accepts the job. n8n sends one
 ## 1. Supabase
 
 1. Create a Supabase project.
-2. Run [001_initial.sql](supabase/migrations/001_initial.sql) in the SQL Editor.
+2. Run [001_initial.sql](supabase/migrations/001_initial.sql), then [002_public_demo.sql](supabase/migrations/002_public_demo.sql) in the SQL Editor.
 3. In **Project Settings → API → Exposed schemas**, add `modulos`. The Supabase Data API needs this for the server-side client to reach the custom schema.
 4. Copy the project URL and **secret key** (or legacy service role key) into the Vercel environment variables below. Keep this key on the server. The migration enables RLS and grants table access only to the service role.
 
-The migration seeds Modulos, four tracked comparison brands, ten neutral buyer prompts, and three OpenRouter model IDs verified on 9 December 2026. The app rechecks availability before each run. Check pricing in OpenRouter before a run; model IDs can be changed in the app.
+The first migration seeds Modulos, four tracked comparison brands, ten neutral buyer prompts, and three OpenRouter model IDs verified on 9 December 2026. The second migration allows one run at a time and at most three public runs per rolling 24 hours. A public run can make at most 90 model requests. The app rechecks model availability before each run. Check pricing in OpenRouter before sharing the demo.
 
 ## 2. n8n
 
 1. Import [modulos-benchmark.workflow.json](n8n/modulos-benchmark.workflow.json).
 2. Set two **Header Auth** credentials and one **OpenRouter** credential:
 
-   | Node            | Header name       | Value                            |
-   | --------------- | ----------------- | -------------------------------- |
-   | Start benchmark | `x-start-secret`  | the `N8N_TRIGGER_SECRET` value   |
-   | OpenRouter Chat Model | n8n OpenRouter credential | Your OpenRouter API key |
-   | Store response  | `x-worker-secret` | the `N8N_CALLBACK_SECRET` value  |
+   | Node                  | Header name               | Value                           |
+   | --------------------- | ------------------------- | ------------------------------- |
+   | Start benchmark       | `x-start-secret`          | the `N8N_TRIGGER_SECRET` value  |
+   | OpenRouter Chat Model | n8n OpenRouter credential | Your OpenRouter API key         |
+   | Store response        | `x-worker-secret`         | the `N8N_CALLBACK_SECRET` value |
 
 3. Activate the workflow. Copy its **production** webhook URL into `N8N_WEBHOOK_URL`. It should end in `/webhook/modulos-benchmark`.
 4. Test with one active prompt, one active model, and one repeat before running the full 90-call benchmark. The workflow must be reachable from Vercel, and n8n must be able to reach your deployed app's `/api/ingest` endpoint.
@@ -41,18 +41,17 @@ The workflow uses n8n's [OpenRouter Chat Model](https://docs.n8n.io/integrations
 
 Import this folder as a Next.js project. Set these environment variables for Production and Preview as needed:
 
-| Variable              | Purpose                                                      |
-| --------------------- | ------------------------------------------------------------ |
-| `SUPABASE_URL`        | Supabase project URL                                         |
-| `SUPABASE_SECRET_KEY` | Supabase secret or service role key; server only             |
-| `N8N_WEBHOOK_URL`     | Active production webhook URL                                |
-| `N8N_TRIGGER_SECRET`  | Same value as n8n Start benchmark Header Auth credential     |
-| `N8N_CALLBACK_SECRET` | Same value as n8n Store response Header Auth credential      |
-| `APP_USER`            | Browser Basic Auth user                                      |
-| `APP_PASSWORD`        | Long random Browser Basic Auth password                      |
-| `APP_BASE_URL`        | Exact deployed origin, e.g. `https://visibility.example.com` |
+| Variable              | Purpose                                                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `SUPABASE_URL`        | Supabase project URL                                                                                                          |
+| `SUPABASE_SECRET_KEY` | Supabase secret or service role key; server only                                                                              |
+| `N8N_WEBHOOK_URL`     | Active production webhook URL                                                                                                 |
+| `N8N_TRIGGER_SECRET`  | Same value as n8n Start benchmark Header Auth credential                                                                      |
+| `N8N_CALLBACK_SECRET` | Same value as n8n Store response Header Auth credential                                                                       |
+| `ADMIN_API_TOKEN`     | Optional server-only token for configuration changes and unrestricted admin runs; if unset, configuration writes are disabled |
+| `APP_BASE_URL`        | Exact deployed origin, e.g. `https://visibility.example.com`                                                                  |
 
-Deploy, then set `APP_BASE_URL` to that deployment's permanent URL and redeploy if it was unknown at first. No Supabase key or n8n secret uses a `NEXT_PUBLIC_` prefix. The browser gets only the app's own API responses.
+Deploy, then set `APP_BASE_URL` to that deployment's permanent URL and redeploy if it was unknown at first. The demo needs no visitor login. Anyone with the URL can view benchmark results and raw answers and can start a rate-limited run. Visitors cannot change prompts, brands, or models. Keep all keys and tokens server-side; none uses a `NEXT_PUBLIC_` prefix.
 
 ## Local development
 

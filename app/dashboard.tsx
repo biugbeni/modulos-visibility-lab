@@ -75,11 +75,6 @@ export default function Dashboard() {
   const [selectedRun, setSelectedRun] = useState("");
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [repetitions, setRepetitions] = useState(3);
-  const [newPrompt, setNewPrompt] = useState("");
-  const [newBrand, setNewBrand] = useState("");
-  const [newAliases, setNewAliases] = useState("");
-  const [newModel, setNewModel] = useState("");
-  const [newLabel, setNewLabel] = useState("");
 
   const refresh = useCallback(async () => {
     try {
@@ -151,7 +146,7 @@ export default function Dashboard() {
             <small>Visibility Lab</small>
           </div>
         </div>
-        <div className="side-label">WORKSPACE</div>
+        <div className="side-label">PUBLIC DEMO</div>
         <nav>
           <button
             className={tab === "overview" ? "active" : ""}
@@ -169,7 +164,7 @@ export default function Dashboard() {
             className={tab === "setup" ? "active" : ""}
             onClick={() => setTab("setup")}
           >
-            <span className="nav-icon">⚙</span> Configuration
+            <span className="nav-icon">◉</span> Methodology
           </button>
         </nav>
         <div className="side-bottom">
@@ -474,7 +469,7 @@ export default function Dashboard() {
                   BENCHMARK DESIGN <span className="eyebrow-line" />
                 </div>
                 <h1>
-                  Configure the <em>signal.</em>
+                  Explore the <em>signal.</em>
                 </h1>
                 <p>
                   Neutral buyer questions help measure organic model mentions.
@@ -495,43 +490,11 @@ export default function Dashboard() {
                 <div className="config-list">
                   {data?.prompts.map((prompt) => (
                     <label key={prompt.id}>
-                      <input
-                        type="checkbox"
-                        checked={prompt.active}
-                        disabled={busy}
-                        onChange={() =>
-                          post("/api/config", {
-                            kind: "prompt",
-                            action: "toggle",
-                            id: prompt.id,
-                            active: !prompt.active,
-                          })
-                        }
-                      />
+                      <input type="checkbox" checked={prompt.active} disabled />
                       <span>{prompt.text}</span>
                     </label>
                   ))}
                 </div>
-                <form
-                  onSubmit={async (event) => {
-                    event.preventDefault();
-                    if (
-                      await post("/api/config", {
-                        kind: "prompt",
-                        action: "add",
-                        text: newPrompt,
-                      })
-                    )
-                      setNewPrompt("");
-                  }}
-                >
-                  <input
-                    placeholder="Add a neutral buyer question"
-                    value={newPrompt}
-                    onChange={(event) => setNewPrompt(event.target.value)}
-                  />
-                  <button disabled={busy}>Add</button>
-                </form>
               </section>
               <section className="panel">
                 <div className="panel-head">
@@ -546,19 +509,7 @@ export default function Dashboard() {
                 <div className="config-list">
                   {data?.brands.map((brand) => (
                     <label key={brand.id}>
-                      <input
-                        type="checkbox"
-                        checked={brand.active}
-                        disabled={busy || brand.is_target}
-                        onChange={() =>
-                          post("/api/config", {
-                            kind: "brand",
-                            action: "toggle",
-                            id: brand.id,
-                            active: !brand.active,
-                          })
-                        }
-                      />
+                      <input type="checkbox" checked={brand.active} disabled />
                       <span>
                         {brand.name}
                         {brand.is_target && (
@@ -568,34 +519,6 @@ export default function Dashboard() {
                     </label>
                   ))}
                 </div>
-                <form
-                  onSubmit={async (event) => {
-                    event.preventDefault();
-                    if (
-                      await post("/api/config", {
-                        kind: "brand",
-                        action: "add",
-                        name: newBrand,
-                        aliases: newAliases,
-                      })
-                    ) {
-                      setNewBrand("");
-                      setNewAliases("");
-                    }
-                  }}
-                >
-                  <input
-                    placeholder="Brand name"
-                    value={newBrand}
-                    onChange={(event) => setNewBrand(event.target.value)}
-                  />
-                  <input
-                    placeholder="Aliases, comma separated"
-                    value={newAliases}
-                    onChange={(event) => setNewAliases(event.target.value)}
-                  />
-                  <button disabled={busy}>Add</button>
-                </form>
               </section>
               <section className="panel">
                 <div className="panel-head">
@@ -610,19 +533,7 @@ export default function Dashboard() {
                 <div className="config-list">
                   {data?.models.map((model) => (
                     <label key={model.id}>
-                      <input
-                        type="checkbox"
-                        checked={model.active}
-                        disabled={busy}
-                        onChange={() =>
-                          post("/api/config", {
-                            kind: "model",
-                            action: "toggle",
-                            id: model.id,
-                            active: !model.active,
-                          })
-                        }
-                      />
+                      <input type="checkbox" checked={model.active} disabled />
                       <span>
                         {model.label}
                         <small className="model-id">{model.id}</small>
@@ -630,34 +541,6 @@ export default function Dashboard() {
                     </label>
                   ))}
                 </div>
-                <form
-                  onSubmit={async (event) => {
-                    event.preventDefault();
-                    if (
-                      await post("/api/config", {
-                        kind: "model",
-                        action: "add",
-                        id: newModel,
-                        label: newLabel,
-                      })
-                    ) {
-                      setNewModel("");
-                      setNewLabel("");
-                    }
-                  }}
-                >
-                  <input
-                    placeholder="provider/model-id"
-                    value={newModel}
-                    onChange={(event) => setNewModel(event.target.value)}
-                  />
-                  <input
-                    placeholder="Display label"
-                    value={newLabel}
-                    onChange={(event) => setNewLabel(event.target.value)}
-                  />
-                  <button disabled={busy}>Add</button>
-                </form>
               </section>
               <section className="panel run-plan">
                 <div className="panel-head">
@@ -678,7 +561,7 @@ export default function Dashboard() {
                       setRepetitions(Number(event.target.value))
                     }
                   >
-                    {[1, 2, 3, 4, 5].map((n) => (
+                    {[1, 2, 3].map((n) => (
                       <option key={n} value={n}>
                         {n}
                       </option>
@@ -706,7 +589,10 @@ export default function Dashboard() {
                 >
                   ↗ &nbsp; Run benchmark
                 </button>
-                <small>Live API requests may incur OpenRouter charges.</small>
+                <small>
+                  Public demo: at most three runs in any 24 hours. Live API
+                  requests may incur OpenRouter charges.
+                </small>
               </section>
             </div>
           </>

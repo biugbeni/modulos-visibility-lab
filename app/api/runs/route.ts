@@ -1,4 +1,5 @@
 import { admin, checked } from "@/lib/supabase";
+import { isAdmin } from "@/lib/admin";
 import { jsonError } from "@/lib/response";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -8,6 +9,9 @@ export async function POST(request: NextRequest) {
     const repetitions = Number(body.repetitions ?? 3);
     if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 5)
       return jsonError("Repetitions must be between 1 and 5", 400);
+    const publicRun = !isAdmin(request);
+    if (publicRun && repetitions > 3)
+      return jsonError("Public runs allow up to 3 repetitions", 400);
     const webhook = process.env.N8N_WEBHOOK_URL;
     const secret = process.env.N8N_TRIGGER_SECRET;
     const baseUrl = process.env.APP_BASE_URL;
@@ -39,7 +43,9 @@ export async function POST(request: NextRequest) {
     });
     if (!catalogResponse.ok)
       return jsonError("Could not verify OpenRouter model availability", 503);
-    const catalog = (await catalogResponse.json()) as { data?: { id: string }[] };
+    const catalog = (await catalogResponse.json()) as {
+      data?: { id: string }[];
+    };
     if (!Array.isArray(catalog.data))
       return jsonError("Invalid OpenRouter model catalog", 503);
     const available = new Set(catalog.data.map((model) => model.id));
@@ -61,18 +67,21 @@ export async function POST(request: NextRequest) {
     );
     if (jobs.length > 150)
       return jsonError("Maximum 150 requests per run", 400);
-    const run = checked(
-      await db
-        .from("benchmark_runs")
-        .insert({
-          status: "running",
-          total: jobs.length,
-          repetitions,
-          config: { brands, prompts, models },
-        })
-        .select("id")
-        .single(),
-    );
+    if (publicRun && jobs.length > 90)
+      return jsonError("Public runs allow up to 90 model requests", 400);
+    const runResult = await db.rpc("create_benchmark_run", {
+      p_total: jobs.length,
+      p_repetitions: repetitions,
+      p_config: { brands, prompts, models },
+      p_public: publicRun,
+    });
+    if (runResult.error) {
+      const limited = /already running|limit reached/i.test(
+        runResult.error.message,
+      );
+      return jsonError(runResult.error.message, limited ? 429 : 500);
+    }
+    const runId = checked(runResult);
     let response: Response;
     try {
       response = await fetch(webhook, {
@@ -82,7 +91,7 @@ export async function POST(request: NextRequest) {
           "x-start-secret": secret,
         },
         body: JSON.stringify({
-          run_id: run.id,
+          run_id: runId,
           jobs,
           callback_url: `${baseUrl.replace(/\/$/, "")}/api/ingest`,
         }),
@@ -97,7 +106,7 @@ export async function POST(request: NextRequest) {
           error: `n8n webhook unavailable: ${reason}`,
           finished_at: new Date().toISOString(),
         })
-        .eq("id", run.id);
+        .eq("id", runId);
       return jsonError(`n8n webhook unavailable: ${reason}`, 502);
     }
     if (!response.ok) {
@@ -108,11 +117,11 @@ export async function POST(request: NextRequest) {
           error: `n8n webhook returned HTTP ${response.status}`,
           finished_at: new Date().toISOString(),
         })
-        .eq("id", run.id);
+        .eq("id", runId);
       return jsonError(`n8n webhook returned HTTP ${response.status}`, 502);
     }
     return NextResponse.json(
-      { id: run.id, total: jobs.length },
+      { id: runId, total: jobs.length },
       { status: 202 },
     );
   } catch (error) {

@@ -1,10 +1,12 @@
 import { admin, checked, ensure } from "@/lib/supabase";
+import { isAdmin } from "@/lib/admin";
 import { jsonError } from "@/lib/response";
 import { NextRequest, NextResponse } from "next/server";
 
 const tables = { brand: "brands", prompt: "prompts", model: "models" } as const;
 
 export async function POST(request: NextRequest) {
+  if (!isAdmin(request)) return jsonError("Configuration is restricted", 403);
   try {
     const body = await request.json();
     const kind = body.kind as keyof typeof tables;
