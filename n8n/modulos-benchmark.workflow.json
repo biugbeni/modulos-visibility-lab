@@ -5,7 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "modulos-benchmark",
-        "authentication": "headerAuth",
+        "authentication": "none",
         "responseMode": "onReceived",
         "options": {}
       },
@@ -18,7 +18,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const payload = $input.first().json.body;\nif (!payload || !payload.run_id || !Array.isArray(payload.jobs) || !payload.callback_url) throw new Error('Invalid benchmark payload');\nif (payload.jobs.length < 1 || payload.jobs.length > 150) throw new Error('Job count out of range');\nreturn payload.jobs.map(job => ({ json: { ...job, run_id: payload.run_id, callback_url: payload.callback_url } }));"
+        "jsCode": "const payload = $input.first().json.body;\nif (!payload || !payload.run_id || !Array.isArray(payload.jobs) || !payload.jobs.length || !payload.callback_url || !/^[0-9a-f]{64}$/.test(payload.callback_token)) throw new Error('Invalid benchmark payload');\nreturn payload.jobs.map(job => ({ json: { ...job, run_id: payload.run_id, callback_url: payload.callback_url, callback_token: payload.callback_token } }));"
       },
       "id": "8f68c75c-8831-4c53-a4c9-f8b405cc29cf",
       "name": "Expand jobs",
@@ -60,7 +60,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const job = $('One job at a time').item.json;\nconst result = $input.item.json;\nconst content = typeof result.text === 'string' ? result.text : typeof result.output === 'string' ? result.output : '';\nconst error = typeof result.error === 'string' ? result.error : result.error?.message ?? (!content ? 'No text response from model' : null);\nreturn { json: { run_id: job.run_id, prompt_id: job.prompt_id, model_id: job.model_id, repetition: job.repetition, callback_url: job.callback_url, content, error } };"
+        "jsCode": "const job = $('One job at a time').item.json;\nconst result = $input.item.json;\nconst content = typeof result.text === 'string' ? result.text : typeof result.output === 'string' ? result.output : '';\nconst error = typeof result.error === 'string' ? result.error : result.error?.message ?? (!content ? 'No text response from model' : null);\nreturn { json: { run_id: job.run_id, prompt_id: job.prompt_id, model_id: job.model_id, repetition: job.repetition, callback_url: job.callback_url, callback_token: job.callback_token, content, error } };"
       },
       "id": "92ac5c13-0e44-480f-9457-16753a0f3faa",
       "name": "Normalize response",
@@ -72,14 +72,17 @@
       "parameters": {
         "method": "POST",
         "url": "={{ $json.callback_url }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
+        "authentication": "none",
         "sendHeaders": true,
-        "headerParameters": { "parameters": [{ "name": "Content-Type", "value": "application/json" }] },
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ run_id: $json.run_id, prompt_id: $json.prompt_id, model_id: $json.model_id, repetition: $json.repetition, content: $json.content, error: $json.error }) }}",
+        "jsonBody": "={{ JSON.stringify({ run_id: $json.run_id, prompt_id: $json.prompt_id, model_id: $json.model_id, repetition: $json.repetition, callback_token: $json.callback_token, content: $json.content, error: $json.error }) }}",
         "options": { "timeout": 30000 }
       },
       "id": "53be937b-082b-4dd7-a66b-cc283b23fc5f",
@@ -93,13 +96,29 @@
     }
   ],
   "connections": {
-    "Start benchmark": { "main": [[{ "node": "Expand jobs", "type": "main", "index": 0 }]] },
-    "Expand jobs": { "main": [[{ "node": "One job at a time", "type": "main", "index": 0 }]] },
-    "One job at a time": { "main": [[], [{ "node": "Ask OpenRouter", "type": "main", "index": 0 }]] },
-    "Ask OpenRouter": { "main": [[{ "node": "Normalize response", "type": "main", "index": 0 }]] },
-    "OpenRouter Chat Model": { "ai_languageModel": [[{ "node": "Ask OpenRouter", "type": "ai_languageModel", "index": 0 }]] },
-    "Normalize response": { "main": [[{ "node": "Store response", "type": "main", "index": 0 }]] },
-    "Store response": { "main": [[{ "node": "One job at a time", "type": "main", "index": 0 }]] }
+    "Start benchmark": {
+      "main": [[{ "node": "Expand jobs", "type": "main", "index": 0 }]]
+    },
+    "Expand jobs": {
+      "main": [[{ "node": "One job at a time", "type": "main", "index": 0 }]]
+    },
+    "One job at a time": {
+      "main": [[], [{ "node": "Ask OpenRouter", "type": "main", "index": 0 }]]
+    },
+    "Ask OpenRouter": {
+      "main": [[{ "node": "Normalize response", "type": "main", "index": 0 }]]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [{ "node": "Ask OpenRouter", "type": "ai_languageModel", "index": 0 }]
+      ]
+    },
+    "Normalize response": {
+      "main": [[{ "node": "Store response", "type": "main", "index": 0 }]]
+    },
+    "Store response": {
+      "main": [[{ "node": "One job at a time", "type": "main", "index": 0 }]]
+    }
   },
   "pinData": {},
   "settings": { "executionOrder": "v1" },

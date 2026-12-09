@@ -561,7 +561,7 @@ export default function Dashboard() {
                       setRepetitions(Number(event.target.value))
                     }
                   >
-                    {[1, 2, 3].map((n) => (
+                    {[1, 2, 3, 4, 5].map((n) => (
                       <option key={n} value={n}>
                         {n}
                       </option>
@@ -577,9 +577,7 @@ export default function Dashboard() {
                 </div>
                 <button
                   className="button-primary"
-                  disabled={
-                    busy || data?.runs[0]?.status === "running" || total === 0
-                  }
+                  disabled={busy || total === 0}
                   onClick={async () => {
                     if (await post("/api/runs", { repetitions })) {
                       setSelectedRun("");
@@ -589,10 +587,7 @@ export default function Dashboard() {
                 >
                   ↗ &nbsp; Run benchmark
                 </button>
-                <small>
-                  Public demo: at most three runs in any 24 hours. Live API
-                  requests may incur OpenRouter charges.
-                </small>
+                <small>Live API requests may incur OpenRouter charges.</small>
               </section>
             </div>
           </>

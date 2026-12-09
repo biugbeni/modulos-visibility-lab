@@ -2,26 +2,39 @@ import { admin, checked } from "@/lib/supabase";
 import { detectMentions, type Brand } from "@/lib/analysis";
 import { jsonError } from "@/lib/response";
 import { NextRequest, NextResponse } from "next/server";
+import { createHash, timingSafeEqual } from "node:crypto";
 
 export async function POST(request: NextRequest) {
-  if (
-    !process.env.N8N_CALLBACK_SECRET ||
-    request.headers.get("x-worker-secret") !== process.env.N8N_CALLBACK_SECRET
-  )
-    return jsonError("Unauthorized", 401);
   try {
     const body = await request.json();
-    const { run_id, prompt_id, model_id, repetition } = body;
+    const { run_id, prompt_id, model_id, repetition, callback_token } = body;
     if (!run_id || !prompt_id || !model_id || !Number.isInteger(repetition))
       return jsonError("Invalid job identity", 400);
+    if (
+      typeof callback_token !== "string" ||
+      !/^[0-9a-f]{64}$/.test(callback_token)
+    )
+      return jsonError("Unauthorized", 401);
     const db = admin();
     const run = checked(
       await db
         .from("benchmark_runs")
-        .select("status,config,repetitions")
+        .select("status,config,repetitions,callback_token_hash")
         .eq("id", run_id)
         .single(),
     );
+    const suppliedHash = createHash("sha256")
+      .update(callback_token)
+      .digest("hex");
+    if (
+      typeof run.callback_token_hash !== "string" ||
+      !/^[0-9a-f]{64}$/.test(run.callback_token_hash) ||
+      !timingSafeEqual(
+        Buffer.from(suppliedHash, "hex"),
+        Buffer.from(run.callback_token_hash, "hex"),
+      )
+    )
+      return jsonError("Unauthorized", 401);
     if (run.status === "completed") {
       const existing = checked(
         await db

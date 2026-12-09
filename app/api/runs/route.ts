@@ -1,6 +1,6 @@
 import { admin, checked } from "@/lib/supabase";
-import { isAdmin } from "@/lib/admin";
 import { jsonError } from "@/lib/response";
+import { createHash, randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(request: NextRequest) {
@@ -9,17 +9,10 @@ export async function POST(request: NextRequest) {
     const repetitions = Number(body.repetitions ?? 3);
     if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 5)
       return jsonError("Repetitions must be between 1 and 5", 400);
-    const publicRun = !isAdmin(request);
-    if (publicRun && repetitions > 3)
-      return jsonError("Public runs allow up to 3 repetitions", 400);
     const webhook = process.env.N8N_WEBHOOK_URL;
-    const secret = process.env.N8N_TRIGGER_SECRET;
     const baseUrl = process.env.APP_BASE_URL;
-    if (!webhook || !secret || !baseUrl)
-      return jsonError(
-        "N8N_WEBHOOK_URL, N8N_TRIGGER_SECRET and APP_BASE_URL are required",
-        503,
-      );
+    if (!webhook || !baseUrl)
+      return jsonError("N8N_WEBHOOK_URL and APP_BASE_URL are required", 503);
     const db = admin();
     const [promptsResult, modelsResult, brandsResult] = await Promise.all([
       db.from("prompts").select("id,text").eq("active", true),
@@ -65,33 +58,26 @@ export async function POST(request: NextRequest) {
         })),
       ),
     );
-    if (jobs.length > 150)
-      return jsonError("Maximum 150 requests per run", 400);
-    if (publicRun && jobs.length > 90)
-      return jsonError("Public runs allow up to 90 model requests", 400);
+    const callbackToken = randomBytes(32).toString("hex");
+    const callbackTokenHash = createHash("sha256")
+      .update(callbackToken)
+      .digest("hex");
     const runResult = await db.rpc("create_benchmark_run", {
       p_total: jobs.length,
       p_repetitions: repetitions,
       p_config: { brands, prompts, models },
-      p_public: publicRun,
+      p_callback_token_hash: callbackTokenHash,
     });
-    if (runResult.error) {
-      const limited = /already running|limit reached/i.test(
-        runResult.error.message,
-      );
-      return jsonError(runResult.error.message, limited ? 429 : 500);
-    }
+    if (runResult.error) return jsonError(runResult.error.message);
     const runId = checked(runResult);
     let response: Response;
     try {
       response = await fetch(webhook, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-start-secret": secret,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           run_id: runId,
+          callback_token: callbackToken,
           jobs,
           callback_url: `${baseUrl.replace(/\/$/, "")}/api/ingest`,
         }),
