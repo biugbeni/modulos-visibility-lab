@@ -1,0 +1,107 @@
+{
+  "name": "Modulos · AI visibility benchmark",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "modulos-benchmark",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "2a26dccd-6209-4f4d-b9b8-aabf0c09941c",
+      "name": "Start benchmark",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [260, 300],
+      "webhookId": "modulos-benchmark"
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first().json.body;\nif (!payload || !payload.run_id || !Array.isArray(payload.jobs) || !payload.callback_url) throw new Error('Invalid benchmark payload');\nif (payload.jobs.length < 1 || payload.jobs.length > 150) throw new Error('Job count out of range');\nreturn payload.jobs.map(job => ({ json: { ...job, run_id: payload.run_id, callback_url: payload.callback_url } }));"
+      },
+      "id": "8f68c75c-8831-4c53-a4c9-f8b405cc29cf",
+      "name": "Expand jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [490, 300]
+    },
+    {
+      "parameters": { "batchSize": 1, "options": {} },
+      "id": "f66e0ecb-a4ab-4215-b341-5d21ca2564d0",
+      "name": "One job at a time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt_text }}"
+      },
+      "id": "76c34aa0-1d28-4f2c-a795-fc78e61d66b0",
+      "name": "Ask OpenRouter",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [930, 300],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": "={{ $json.model_id }}",
+        "options": { "temperature": 0.7, "maxTokens": 650, "maxRetries": 2 }
+      },
+      "id": "b85212fb-e7c9-4185-874c-913429a79e14",
+      "name": "OpenRouter Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [930, 530]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const job = $('One job at a time').item.json;\nconst result = $input.item.json;\nconst content = typeof result.text === 'string' ? result.text : typeof result.output === 'string' ? result.output : '';\nconst error = typeof result.error === 'string' ? result.error : result.error?.message ?? (!content ? 'No text response from model' : null);\nreturn { json: { run_id: job.run_id, prompt_id: job.prompt_id, model_id: job.model_id, repetition: job.repetition, callback_url: job.callback_url, content, error } };"
+      },
+      "id": "92ac5c13-0e44-480f-9457-16753a0f3faa",
+      "name": "Normalize response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1150, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "Content-Type", "value": "application/json" }] },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ run_id: $json.run_id, prompt_id: $json.prompt_id, model_id: $json.model_id, repetition: $json.repetition, content: $json.content, error: $json.error }) }}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "53be937b-082b-4dd7-a66b-cc283b23fc5f",
+      "name": "Store response",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1380, 300],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Start benchmark": { "main": [[{ "node": "Expand jobs", "type": "main", "index": 0 }]] },
+    "Expand jobs": { "main": [[{ "node": "One job at a time", "type": "main", "index": 0 }]] },
+    "One job at a time": { "main": [[], [{ "node": "Ask OpenRouter", "type": "main", "index": 0 }]] },
+    "Ask OpenRouter": { "main": [[{ "node": "Normalize response", "type": "main", "index": 0 }]] },
+    "OpenRouter Chat Model": { "ai_languageModel": [[{ "node": "Ask OpenRouter", "type": "ai_languageModel", "index": 0 }]] },
+    "Normalize response": { "main": [[{ "node": "Store response", "type": "main", "index": 0 }]] },
+    "Store response": { "main": [[{ "node": "One job at a time", "type": "main", "index": 0 }]] }
+  },
+  "pinData": {},
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}
