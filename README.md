@@ -15,11 +15,11 @@ The Vercel endpoint returns immediately after n8n accepts the job. n8n sends one
 ## 1. Supabase
 
 1. Create a Supabase project.
-2. Run [001_initial.sql](supabase/migrations/001_initial.sql), [002_public_demo.sql](supabase/migrations/002_public_demo.sql), and [003_unlimited_runs.sql](supabase/migrations/003_unlimited_runs.sql) in that order in the SQL Editor. If the first two are already applied, run only the third.
+2. Run [001_initial.sql](supabase/migrations/001_initial.sql), then [003_unlimited_runs.sql](supabase/migrations/003_unlimited_runs.sql) in the SQL Editor. If `001_initial.sql` is already applied, run only `003_unlimited_runs.sql`; it can be rerun safely. The older `002_public_demo.sql` is no longer needed.
 3. In **Project Settings → API → Exposed schemas**, add `modulos`. The Supabase Data API needs this for the server-side client to reach the custom schema.
 4. Copy the project URL and **secret key** (or legacy service role key) into the Vercel environment variables below. Keep this key on the server. The migration enables RLS and grants table access only to the service role.
 
-The first migration seeds Modulos, four tracked comparison brands, ten neutral buyer prompts, and three OpenRouter model IDs verified on 9 December 2026. The third migration removes the run limits introduced by the second and stores a hash of an automatically generated callback token for each run. The app rechecks model availability before each run. Check pricing in OpenRouter before sharing the demo.
+The first migration seeds Modulos, four tracked comparison brands, ten neutral buyer prompts, and three OpenRouter model IDs verified on 9 December 2026. The third migration adds the `source` and `callback_token_hash` columns, removes any run limits introduced by the older second migration, and stores a hash of an automatically generated callback token for each run. The app rechecks model availability before each run. Check pricing in OpenRouter before sharing the demo.
 
 ## 2. n8n
 

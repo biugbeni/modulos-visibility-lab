@@ -1,4 +1,7 @@
 alter table modulos.benchmark_runs
+  add column if not exists source text not null default 'admin';
+
+alter table modulos.benchmark_runs
   add column if not exists callback_token_hash text;
 
 drop function if exists modulos.create_benchmark_run(integer, integer, jsonb, boolean);
